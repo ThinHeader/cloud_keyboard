@@ -245,7 +245,7 @@ export function KeyboardGrid({
         >
           <div style={stageStyle}>
             {isCompact75 ? (
-              <div className="space-y-3.5">
+              <div className="space-y-4.5">
                 <div className="flex items-center gap-3">
                   {compact75FunctionKeyGroups.map((group, index) => (
                     <KeyRow
@@ -257,7 +257,7 @@ export function KeyboardGrid({
                     />
                   ))}
                 </div>
-                <div className="space-y-2.5">
+                <div className="space-y-3">
                   {compact75KeyboardRows.map((row, index) => (
                     <KeyRow
                       key={`compact-main-row-${index}`}
@@ -270,7 +270,7 @@ export function KeyboardGrid({
                 </div>
               </div>
             ) : (
-              <div className="space-y-4">
+              <div className="space-y-5">
                 <div className="flex items-center justify-between gap-6">
                   <div className="flex items-center gap-4">
                     {functionKeyGroups.map((group, index) => (
@@ -292,7 +292,7 @@ export function KeyboardGrid({
                 </div>
 
                 <div className="flex items-start gap-6">
-                  <div className="space-y-2.5">
+                  <div className="space-y-3">
                     {mainKeyboardRows.map((row, index) => (
                       <KeyRow
                         key={`main-row-${index}`}
@@ -305,7 +305,7 @@ export function KeyboardGrid({
                   </div>
 
                   <div className="flex flex-col pt-0.5">
-                    <div className="space-y-2.5">
+                    <div className="space-y-3">
                       {navigationRows.map((row, index) => (
                         <KeyRow
                           key={`navigation-row-${index}`}
