@@ -36,9 +36,9 @@ interface KeyboardGridProps {
 const TKL_KEYBOARD_WIDTH = 1260;
 const TKL_KEYBOARD_HEIGHT = 454;
 const TKL_KEYBOARD_HEIGHT_FULLSCREEN = 536;
-const COMPACT_75_WIDTH = 1174;
-const COMPACT_75_HEIGHT = 390;
-const COMPACT_75_HEIGHT_FULLSCREEN = 468;
+const COMPACT_75_WIDTH = 1234;
+const COMPACT_75_HEIGHT = 440;
+const COMPACT_75_HEIGHT_FULLSCREEN = 522;
 
 function KeyButton({
   keyItem,
@@ -48,6 +48,7 @@ function KeyButton({
   onKeyUp,
   compact,
   modifierMode,
+  sizePreset = "default",
 }: {
   keyItem: KeyboardKey;
   activeModifiers: string[];
@@ -56,11 +57,13 @@ function KeyButton({
   onKeyUp?: (keyCode: string) => void;
   compact?: boolean;
   modifierMode: ModifierMode;
+  sizePreset?: "default" | "compact75";
 }) {
   const pointerIdRef = useRef<number | null>(null);
   const [pressed, setPressed] = useState(false);
   const isModifierKey = modifierKeyCodes.has(keyItem.keyCode);
   const useHoldPointerMode = modifierMode === "hold" && Boolean(onKeyDown) && Boolean(onKeyUp);
+  const isCompact75Key = sizePreset === "compact75";
 
   useEffect(() => {
     return () => {
@@ -71,10 +74,10 @@ function KeyButton({
   }, [keyItem.keyCode, onKeyUp, pressed, useHoldPointerMode]);
 
   const handlePointerDown = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    event.preventDefault();
     if (!useHoldPointerMode || pointerIdRef.current !== null || !onKeyDown) {
       return;
     }
-    event.preventDefault();
     pointerIdRef.current = event.pointerId;
     setPressed(true);
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -98,26 +101,43 @@ function KeyButton({
     <Button
       key={keyItem.keyCode}
       variant="key"
-      widthUnits={keyItem.width}
-      className={cn("px-2", compact ? "h-12 rounded-xl" : "h-14 rounded-2xl")}
+      widthUnits={keyItem.width * (isCompact75Key ? 1.12 : 1)}
+      className={cn(
+        "px-2 select-none touch-manipulation [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] [-webkit-user-select:none]",
+        isCompact75Key
+          ? compact
+            ? "h-14 rounded-xl"
+            : "h-[4.2rem] rounded-2xl"
+          : compact
+            ? "h-12 rounded-xl"
+            : "h-14 rounded-2xl",
+      )}
       active={(isModifierKey && activeModifiers.includes(keyItem.keyCode)) || pressed}
       onClick={useHoldPointerMode ? undefined : () => onKeyPress(keyItem.keyCode)}
       onPointerDown={handlePointerDown}
       onPointerUp={releaseKey}
       onPointerCancel={releaseKey}
+      onContextMenu={(event) => event.preventDefault()}
+      onDragStart={(event) => event.preventDefault()}
+      draggable={false}
     >
-      <span className="flex h-full w-full flex-col items-start justify-between py-1">
+      <span className="pointer-events-none flex h-full w-full select-none flex-col items-start justify-between py-1">
         {keyItem.secondaryLabel ? (
-          <span className={cn("font-medium leading-none text-slate-400", compact ? "text-[10px]" : "text-[11px]")}>
+          <span
+            className={cn(
+              "pointer-events-none select-none font-medium leading-none text-slate-400",
+              isCompact75Key ? (compact ? "text-xs" : "text-[13px]") : compact ? "text-[10px]" : "text-[11px]",
+            )}
+          >
             {keyItem.secondaryLabel}
           </span>
         ) : (
-          <span />
+          <span className="pointer-events-none select-none" />
         )}
         <span
           className={cn(
-            "w-full text-center font-semibold leading-none text-slate-100",
-            compact ? "text-[12px]" : "text-[13px]",
+            "pointer-events-none w-full select-none text-center font-semibold leading-none text-slate-100",
+            isCompact75Key ? (compact ? "text-sm" : "text-[15px]") : compact ? "text-[12px]" : "text-[13px]",
           )}
         >
           {keyItem.label}
@@ -136,6 +156,7 @@ function KeyRow({
   compact,
   modifierMode,
   gapClassName,
+  sizePreset = "default",
 }: {
   keys: KeyboardKey[];
   activeModifiers: string[];
@@ -145,6 +166,7 @@ function KeyRow({
   compact?: boolean;
   modifierMode: ModifierMode;
   gapClassName?: string;
+  sizePreset?: "default" | "compact75";
 }) {
   return (
     <div className={cn("flex", gapClassName ?? (compact ? "gap-2.5" : "gap-3"))}>
@@ -158,6 +180,7 @@ function KeyRow({
           onKeyUp={onKeyUp}
           compact={compact}
           modifierMode={modifierMode}
+          sizePreset={sizePreset}
         />
       ))}
     </div>
@@ -332,6 +355,7 @@ export function KeyboardGrid({
                       compact={immersive}
                       modifierMode={modifierMode}
                       gapClassName={compact75RowGapClass}
+                      sizePreset="compact75"
                     />
                   ))}
                 </div>
@@ -347,6 +371,7 @@ export function KeyboardGrid({
                       compact={immersive}
                       modifierMode={modifierMode}
                       gapClassName={compact75RowGapClass}
+                      sizePreset="compact75"
                     />
                   ))}
                 </div>
