@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import type { PointerEvent as ReactPointerEvent } from "react";
 import { Expand, Keyboard, Minimize } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -21,6 +22,8 @@ import type { ModifierMode } from "@/store/useKeyboardStore";
 interface KeyboardGridProps {
   activeModifiers: string[];
   onKeyPress: (keyCode: string) => void;
+  onKeyDown?: (keyCode: string) => void;
+  onKeyUp?: (keyCode: string) => void;
   immersive?: boolean;
   onToggleFullscreen?: () => void;
   chromeHidden?: boolean;
@@ -30,30 +33,78 @@ interface KeyboardGridProps {
   onModifierModeChange?: (mode: ModifierMode) => void;
 }
 
-const TKL_KEYBOARD_WIDTH = 1180;
-const TKL_KEYBOARD_HEIGHT = 430;
-const COMPACT_75_WIDTH = 1020;
-const COMPACT_75_HEIGHT = 356;
+const TKL_KEYBOARD_WIDTH = 1260;
+const TKL_KEYBOARD_HEIGHT = 454;
+const TKL_KEYBOARD_HEIGHT_FULLSCREEN = 536;
+const COMPACT_75_WIDTH = 1174;
+const COMPACT_75_HEIGHT = 390;
+const COMPACT_75_HEIGHT_FULLSCREEN = 468;
 
 function KeyButton({
   keyItem,
   activeModifiers,
   onKeyPress,
+  onKeyDown,
+  onKeyUp,
   compact,
+  modifierMode,
 }: {
   keyItem: KeyboardKey;
   activeModifiers: string[];
   onKeyPress: (keyCode: string) => void;
+  onKeyDown?: (keyCode: string) => void;
+  onKeyUp?: (keyCode: string) => void;
   compact?: boolean;
+  modifierMode: ModifierMode;
 }) {
+  const pointerIdRef = useRef<number | null>(null);
+  const [pressed, setPressed] = useState(false);
+  const isModifierKey = modifierKeyCodes.has(keyItem.keyCode);
+  const useHoldPointerMode = modifierMode === "hold" && Boolean(onKeyDown) && Boolean(onKeyUp);
+
+  useEffect(() => {
+    return () => {
+      if (pressed && useHoldPointerMode && onKeyUp) {
+        onKeyUp(keyItem.keyCode);
+      }
+    };
+  }, [keyItem.keyCode, onKeyUp, pressed, useHoldPointerMode]);
+
+  const handlePointerDown = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    if (!useHoldPointerMode || pointerIdRef.current !== null || !onKeyDown) {
+      return;
+    }
+    event.preventDefault();
+    pointerIdRef.current = event.pointerId;
+    setPressed(true);
+    event.currentTarget.setPointerCapture(event.pointerId);
+    onKeyDown(keyItem.keyCode);
+  };
+
+  const releaseKey = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    if (!useHoldPointerMode || pointerIdRef.current !== event.pointerId || !onKeyUp) {
+      return;
+    }
+    event.preventDefault();
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+    pointerIdRef.current = null;
+    setPressed(false);
+    onKeyUp(keyItem.keyCode);
+  };
+
   return (
     <Button
       key={keyItem.keyCode}
       variant="key"
       widthUnits={keyItem.width}
       className={cn("px-2", compact ? "h-12 rounded-xl" : "h-14 rounded-2xl")}
-      active={modifierKeyCodes.has(keyItem.keyCode) && activeModifiers.includes(keyItem.keyCode)}
-      onClick={() => onKeyPress(keyItem.keyCode)}
+      active={(isModifierKey && activeModifiers.includes(keyItem.keyCode)) || pressed}
+      onClick={useHoldPointerMode ? undefined : () => onKeyPress(keyItem.keyCode)}
+      onPointerDown={handlePointerDown}
+      onPointerUp={releaseKey}
+      onPointerCancel={releaseKey}
     >
       <span className="flex h-full w-full flex-col items-start justify-between py-1">
         {keyItem.secondaryLabel ? (
@@ -80,22 +131,33 @@ function KeyRow({
   keys,
   activeModifiers,
   onKeyPress,
+  onKeyDown,
+  onKeyUp,
   compact,
+  modifierMode,
+  gapClassName,
 }: {
   keys: KeyboardKey[];
   activeModifiers: string[];
   onKeyPress: (keyCode: string) => void;
+  onKeyDown?: (keyCode: string) => void;
+  onKeyUp?: (keyCode: string) => void;
   compact?: boolean;
+  modifierMode: ModifierMode;
+  gapClassName?: string;
 }) {
   return (
-    <div className={cn("flex", compact ? "gap-1.5" : "gap-2")}>
+    <div className={cn("flex", gapClassName ?? (compact ? "gap-2.5" : "gap-3"))}>
       {keys.map((keyItem) => (
         <KeyButton
           key={keyItem.keyCode}
           keyItem={keyItem}
           activeModifiers={activeModifiers}
           onKeyPress={onKeyPress}
+          onKeyDown={onKeyDown}
+          onKeyUp={onKeyUp}
           compact={compact}
+          modifierMode={modifierMode}
         />
       ))}
     </div>
@@ -105,6 +167,8 @@ function KeyRow({
 export function KeyboardGrid({
   activeModifiers,
   onKeyPress,
+  onKeyDown,
+  onKeyUp,
   immersive = false,
   onToggleFullscreen,
   chromeHidden = false,
@@ -116,15 +180,23 @@ export function KeyboardGrid({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [scale, setScale] = useState(1);
   const isCompact75 = layoutMode === "compact75";
+  const isImmersiveSpread = immersive && chromeHidden;
+  const compact75RowGapClass = isImmersiveSpread ? "gap-3" : immersive ? "gap-3" : "gap-2.5";
   const keyboardWidth = isCompact75 ? COMPACT_75_WIDTH : TKL_KEYBOARD_WIDTH;
-  const keyboardHeight = isCompact75 ? COMPACT_75_HEIGHT : TKL_KEYBOARD_HEIGHT;
+  const keyboardHeight = isCompact75
+    ? isImmersiveSpread
+      ? COMPACT_75_HEIGHT_FULLSCREEN
+      : COMPACT_75_HEIGHT
+    : isImmersiveSpread
+      ? TKL_KEYBOARD_HEIGHT_FULLSCREEN
+      : TKL_KEYBOARD_HEIGHT;
   const layoutLabel = isCompact75 ? "75% 紧凑布局" : "标准 87 键布局";
   const layoutHint = isCompact75
     ? "更紧凑地保留功能键和方向键，适合手机横屏与小屏设备。"
     : "右侧为独立导航区与方向键区，手机全屏时会自动缩放到可操作大小。";
   const modifierHint =
     modifierMode === "hold"
-      ? "按住模式：点一次 Ctrl/Shift/Alt/Win 会真实按下，再点一次释放。"
+      ? "按住模式：包括修饰键在内，所有键都是按下发 down、松开发 up。"
       : "组合键模式：先选中 Ctrl/Shift/Alt/Win，再点目标键会自动组合发送。";
 
   useEffect(() => {
@@ -247,41 +319,52 @@ export function KeyboardGrid({
         >
           <div style={stageStyle}>
             {isCompact75 ? (
-              <div className="space-y-4.5">
-                <div className="flex items-center gap-3">
+              <div className={cn(isImmersiveSpread ? "space-y-7" : "space-y-5.5")}>
+                <div className={cn("flex items-center", isImmersiveSpread ? "gap-6" : immersive ? "gap-6" : "gap-5")}>
                   {compact75FunctionKeyGroups.map((group, index) => (
                     <KeyRow
                       key={`compact-function-group-${index}`}
                       keys={group}
                       activeModifiers={activeModifiers}
                       onKeyPress={onKeyPress}
+                      onKeyDown={onKeyDown}
+                      onKeyUp={onKeyUp}
                       compact={immersive}
+                      modifierMode={modifierMode}
+                      gapClassName={compact75RowGapClass}
                     />
                   ))}
                 </div>
-                <div className="space-y-3">
+                <div className={cn(isImmersiveSpread ? "space-y-5" : "space-y-4")}>
                   {compact75KeyboardRows.map((row, index) => (
                     <KeyRow
                       key={`compact-main-row-${index}`}
                       keys={row}
                       activeModifiers={activeModifiers}
                       onKeyPress={onKeyPress}
+                      onKeyDown={onKeyDown}
+                      onKeyUp={onKeyUp}
                       compact={immersive}
+                      modifierMode={modifierMode}
+                      gapClassName={compact75RowGapClass}
                     />
                   ))}
                 </div>
               </div>
             ) : (
-              <div className="space-y-5">
-                <div className="flex items-center justify-between gap-6">
-                  <div className="flex items-center gap-4">
+              <div className={cn(isImmersiveSpread ? "space-y-7" : "space-y-6")}>
+                <div className={cn("flex items-center justify-between", isImmersiveSpread ? "gap-8" : "gap-7")}>
+                  <div className={cn("flex items-center", isImmersiveSpread ? "gap-6" : "gap-5")}>
                     {functionKeyGroups.map((group, index) => (
                       <KeyRow
                         key={`function-group-${index}`}
                         keys={group}
                         activeModifiers={activeModifiers}
                         onKeyPress={onKeyPress}
+                        onKeyDown={onKeyDown}
+                        onKeyUp={onKeyUp}
                         compact={immersive}
+                        modifierMode={modifierMode}
                       />
                     ))}
                   </div>
@@ -289,32 +372,41 @@ export function KeyboardGrid({
                     keys={systemKeyGroup}
                     activeModifiers={activeModifiers}
                     onKeyPress={onKeyPress}
+                    onKeyDown={onKeyDown}
+                    onKeyUp={onKeyUp}
                     compact={immersive}
+                    modifierMode={modifierMode}
                   />
                 </div>
 
-                <div className="flex items-start gap-6">
-                  <div className="space-y-3">
+                <div className={cn("flex items-start", isImmersiveSpread ? "gap-8" : "gap-7")}>
+                  <div className={cn(isImmersiveSpread ? "space-y-5" : "space-y-4")}>
                     {mainKeyboardRows.map((row, index) => (
                       <KeyRow
                         key={`main-row-${index}`}
                         keys={row}
                         activeModifiers={activeModifiers}
                         onKeyPress={onKeyPress}
+                        onKeyDown={onKeyDown}
+                        onKeyUp={onKeyUp}
                         compact={immersive}
+                        modifierMode={modifierMode}
                       />
                     ))}
                   </div>
 
                   <div className="flex flex-col pt-0.5">
-                    <div className="space-y-3">
+                    <div className={cn(isImmersiveSpread ? "space-y-5" : "space-y-4")}>
                       {navigationRows.map((row, index) => (
                         <KeyRow
                           key={`navigation-row-${index}`}
                           keys={row}
                           activeModifiers={activeModifiers}
                           onKeyPress={onKeyPress}
+                          onKeyDown={onKeyDown}
+                          onKeyUp={onKeyUp}
                           compact={immersive}
+                          modifierMode={modifierMode}
                         />
                       ))}
                     </div>
@@ -322,20 +414,33 @@ export function KeyboardGrid({
                     <div
                       className={cn(
                         "flex flex-col items-center",
-                        immersive ? "mt-[4.35rem] gap-1.5" : "mt-[4.95rem] gap-2",
+                        isImmersiveSpread
+                          ? "mt-[5.95rem] gap-3"
+                          : immersive
+                            ? "mt-[4.8rem] gap-2"
+                            : "mt-[5.35rem] gap-2.5",
                       )}
                     >
-                      <KeyRow
-                        keys={arrowCluster.up}
-                        activeModifiers={activeModifiers}
-                        onKeyPress={onKeyPress}
-                        compact={immersive}
-                      />
+                      <div className={cn("flex items-center", immersive ? "gap-2.5" : "gap-3")}>
+                        <div style={{ width: "3.6rem" }} />
+                        <KeyRow
+                          keys={arrowCluster.up}
+                          activeModifiers={activeModifiers}
+                          onKeyPress={onKeyPress}
+                          onKeyDown={onKeyDown}
+                          onKeyUp={onKeyUp}
+                          compact={immersive}
+                          modifierMode={modifierMode}
+                        />
+                      </div>
                       <KeyRow
                         keys={arrowCluster.down}
                         activeModifiers={activeModifiers}
                         onKeyPress={onKeyPress}
+                        onKeyDown={onKeyDown}
+                        onKeyUp={onKeyUp}
                         compact={immersive}
+                        modifierMode={modifierMode}
                       />
                     </div>
                   </div>

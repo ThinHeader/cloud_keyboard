@@ -55,7 +55,7 @@ export const mainKeyboardRows: KeyboardKey[][] = [
     { keyCode: "Digit3", label: "3", secondaryLabel: "#", width: 1 },
     { keyCode: "Digit4", label: "4", secondaryLabel: "￥", width: 1 },
     { keyCode: "Digit5", label: "5", secondaryLabel: "%", width: 1 },
-    { keyCode: "Digit6", label: "6", secondaryLabel: "……", width: 1 },
+    { keyCode: "Digit6", label: "6", secondaryLabel: "^", width: 1 },
     { keyCode: "Digit7", label: "7", secondaryLabel: "&", width: 1 },
     { keyCode: "Digit8", label: "8", secondaryLabel: "*", width: 1 },
     { keyCode: "Digit9", label: "9", secondaryLabel: "（", width: 1 },
@@ -79,6 +79,7 @@ export const mainKeyboardRows: KeyboardKey[][] = [
     { keyCode: "BracketLeft", label: "[", secondaryLabel: "{", width: 1 },
     { keyCode: "BracketRight", label: "]", secondaryLabel: "}", width: 1 },
     { keyCode: "Backslash", label: "\\", secondaryLabel: "|", width: 1.5 },
+    { keyCode: "End", label: "End", width: 1 },
   ],
   [
     { keyCode: "CapsLock", label: "Caps", width: 1.75 },
@@ -163,7 +164,9 @@ export const compact75FunctionKeyGroups: KeyboardKey[][] = [
     { keyCode: "F11", label: "F11", width: 1 },
     { keyCode: "F12", label: "F12", width: 1 },
   ],
-  [{ keyCode: "Delete", label: "Del", width: 1 }],
+  [
+    { keyCode: "Delete", label: "Del", width: 1 },
+  ],
 ];
 
 export const compact75KeyboardRows: KeyboardKey[][] = [
@@ -174,7 +177,7 @@ export const compact75KeyboardRows: KeyboardKey[][] = [
     { keyCode: "Digit3", label: "3", secondaryLabel: "#", width: 1 },
     { keyCode: "Digit4", label: "4", secondaryLabel: "￥", width: 1 },
     { keyCode: "Digit5", label: "5", secondaryLabel: "%", width: 1 },
-    { keyCode: "Digit6", label: "6", secondaryLabel: "……", width: 1 },
+    { keyCode: "Digit6", label: "6", secondaryLabel: "^", width: 1 },
     { keyCode: "Digit7", label: "7", secondaryLabel: "&", width: 1 },
     { keyCode: "Digit8", label: "8", secondaryLabel: "*", width: 1 },
     { keyCode: "Digit9", label: "9", secondaryLabel: "（", width: 1 },
@@ -182,6 +185,7 @@ export const compact75KeyboardRows: KeyboardKey[][] = [
     { keyCode: "Minus", label: "-", secondaryLabel: "_", width: 1 },
     { keyCode: "Equal", label: "=", secondaryLabel: "+", width: 1 },
     { keyCode: "Backspace", label: "Backspace", width: 2 },
+    { keyCode: "Home", label: "Home", width: 1 },
   ],
   [
     { keyCode: "Tab", label: "Tab", width: 1.5 },
@@ -198,7 +202,7 @@ export const compact75KeyboardRows: KeyboardKey[][] = [
     { keyCode: "BracketLeft", label: "[", secondaryLabel: "{", width: 1 },
     { keyCode: "BracketRight", label: "]", secondaryLabel: "}", width: 1 },
     { keyCode: "Backslash", label: "\\", secondaryLabel: "|", width: 1.5 },
-    { keyCode: "PageUp", label: "PgUp", width: 1 },
+    { keyCode: "End", label: "End", width: 1 },
   ],
   [
     { keyCode: "CapsLock", label: "Caps", width: 1.75 },
@@ -213,8 +217,8 @@ export const compact75KeyboardRows: KeyboardKey[][] = [
     { keyCode: "KeyL", label: "L", width: 1 },
     { keyCode: "Semicolon", label: ";", secondaryLabel: ":", width: 1 },
     { keyCode: "Quote", label: "'", secondaryLabel: "\"", width: 1 },
-    { keyCode: "Enter", label: "Enter", width: 2.25 },
-    { keyCode: "PageDown", label: "PgDn", width: 1 },
+    { keyCode: "Enter", label: "Enter", width: 2.5 },
+    { keyCode: "PageUp", label: "PgUp", width: 1 },
   ],
   [
     { keyCode: "ShiftLeft", label: "Shift", width: 2.25 },
@@ -228,15 +232,17 @@ export const compact75KeyboardRows: KeyboardKey[][] = [
     { keyCode: "Comma", label: ",", secondaryLabel: "<", width: 1 },
     { keyCode: "Period", label: ".", secondaryLabel: ">", width: 1 },
     { keyCode: "Slash", label: "/", secondaryLabel: "?", width: 1 },
-    { keyCode: "ShiftRight", label: "Shift", width: 1.75 },
+    { keyCode: "ShiftRight", label: "Shift", width: 2 },
     { keyCode: "ArrowUp", label: "Up", width: 1 },
+    { keyCode: "PageDown", label: "PgDn", width: 1 },
   ],
   [
     { keyCode: "ControlLeft", label: "Ctrl", width: 1.25 },
     { keyCode: "MetaLeft", label: "Win", width: 1.25 },
     { keyCode: "AltLeft", label: "Alt", width: 1.25 },
-    { keyCode: "Space", label: "Space", width: 5.75 },
+    { keyCode: "Space", label: "Space", width: 5.10 },
     { keyCode: "AltRight", label: "Alt", width: 1.25 },
+    { keyCode: "MetaRight", label: "Win", width: 1.25 },
     { keyCode: "ContextMenu", label: "Menu", width: 1.25 },
     { keyCode: "ControlRight", label: "Ctrl", width: 1.25 },
     { keyCode: "ArrowLeft", label: "Left", width: 1 },

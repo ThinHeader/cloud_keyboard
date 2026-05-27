@@ -87,6 +87,15 @@ type SessionClosedPayload struct {
 	PeerName string `json:"peer_name,omitempty"`
 }
 
+type MouseEventPayload struct {
+	EventType string  `json:"event_type"`
+	Button    string  `json:"button,omitempty"`
+	DX        float64 `json:"dx,omitempty"`
+	DY        float64 `json:"dy,omitempty"`
+	WheelX    float64 `json:"wheel_x,omitempty"`
+	WheelY    float64 `json:"wheel_y,omitempty"`
+}
+
 type ErrorPayload struct {
 	Code    int    `json:"code"`
 	Message string `json:"message"`
@@ -258,6 +267,8 @@ func (s *AppState) processMessage(conn *ClientConnection, envelope *Envelope) {
 		s.handlePairRequest(conn, envelope)
 	case "key_event":
 		s.handleKeyEvent(conn, envelope)
+	case "mouse_event":
+		s.handleMouseEvent(conn, envelope)
 	case "ack":
 		s.handleAck(conn, envelope)
 	case "ping":
@@ -385,6 +396,14 @@ func (s *AppState) handlePairRequest(conn *ClientConnection, envelope *Envelope)
 }
 
 func (s *AppState) handleKeyEvent(conn *ClientConnection, envelope *Envelope) {
+	s.forwardSessionEvent(conn, envelope)
+}
+
+func (s *AppState) handleMouseEvent(conn *ClientConnection, envelope *Envelope) {
+	s.forwardSessionEvent(conn, envelope)
+}
+
+func (s *AppState) forwardSessionEvent(conn *ClientConnection, envelope *Envelope) {
 	if conn.DeviceID == "" || conn.ClientType != ClientTypeWeb {
 		s.sendError(conn, envelope.RequestID, ErrNotRegistered, "web client not registered")
 		return

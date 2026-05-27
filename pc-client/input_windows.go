@@ -9,6 +9,7 @@ import (
 )
 
 const (
+	inputMouse       = 0
 	inputKeyboard    = 1
 	mapVKToVSCEx     = 4
 	keyEventExtended = 0x0001

@@ -6,6 +6,7 @@ import type {
   Envelope,
   ErrorPayload,
   KeyEventPayload,
+  MouseEventPayload,
   PairStatePayload,
   PairResultPayload,
   RegisterOkPayload,
@@ -18,6 +19,7 @@ import { getWebDeviceId } from "@/utils/deviceId";
 
 type ConnectionStatus = "未连接" | "连接中" | "已连接" | "已断开" | "错误";
 export type ModifierMode = "combo" | "hold";
+type InputEventPayload = KeyEventPayload | MouseEventPayload;
 let heartbeatTimer: number | null = null;
 let statusPollTimer: number | null = null;
 
@@ -46,6 +48,9 @@ interface KeyboardState {
   toggleModifier: (keyCode: string) => void;
   clearModifiers: () => void;
   sendKeyTap: (keyCode: string) => void;
+  sendKeyDown: (keyCode: string) => void;
+  sendKeyUp: (keyCode: string) => void;
+  sendMouseEvent: (payload: MouseEventPayload, description?: string) => void;
   refreshStatus: () => Promise<void>;
 }
 
@@ -141,22 +146,27 @@ function startStatusPolling(set: (partial: Partial<KeyboardState>) => void) {
   }, 5000);
 }
 
-function createKeyEventMessage(state: KeyboardState, payload: KeyEventPayload) {
+function createInputEventMessage(
+  state: KeyboardState,
+  messageType: "key_event" | "mouse_event",
+  payload: InputEventPayload,
+) {
   return {
-    type: "key_event",
-    request_id: `key-${Date.now()}-${payload.event_type}-${payload.key_code}`,
+    type: messageType,
+    request_id: `${messageType}-${Date.now()}-${payload.event_type}`,
     session_id: state.sessionId,
     source_id: state.deviceId,
     target_id: state.targetId,
     timestamp: Date.now(),
     payload,
-  } satisfies Envelope<KeyEventPayload>;
+  } satisfies Envelope<InputEventPayload>;
 }
 
-function sendKeyEvent(
+function sendInputEvent(
   get: () => KeyboardState,
   set: (partial: Partial<KeyboardState>) => void,
-  payload: KeyEventPayload,
+  messageType: "key_event" | "mouse_event",
+  payload: InputEventPayload,
   description: string,
   level: FeedItem["level"] = "info",
 ) {
@@ -175,11 +185,31 @@ function sendKeyEvent(
     return false;
   }
 
-  socket.send(JSON.stringify(createKeyEventMessage(state, payload)));
+  socket.send(JSON.stringify(createInputEventMessage(state, messageType, payload)));
   set({
     feed: pushFeed(get, "发送", description, level),
   });
   return true;
+}
+
+function sendKeyEvent(
+  get: () => KeyboardState,
+  set: (partial: Partial<KeyboardState>) => void,
+  payload: KeyEventPayload,
+  description: string,
+  level: FeedItem["level"] = "info",
+) {
+  return sendInputEvent(get, set, "key_event", payload, description, level);
+}
+
+function sendMouseEventInternal(
+  get: () => KeyboardState,
+  set: (partial: Partial<KeyboardState>) => void,
+  payload: MouseEventPayload,
+  description: string,
+  level: FeedItem["level"] = "info",
+) {
+  return sendInputEvent(get, set, "mouse_event", payload, description, level);
 }
 
 function releaseActiveModifiers(get: () => KeyboardState, set: (partial: Partial<KeyboardState>) => void) {
@@ -297,7 +327,7 @@ export const useKeyboardStore = create<KeyboardState>((set, get) => ({
   targetName: "未配对",
   lastResult: "等待操作",
   activeModifiers: [],
-  modifierMode: "combo",
+  modifierMode: "hold",
   feed: [createFeedItem("系统", "React 控制台已加载，等待连接服务端。")],
   heartbeatIntervalMs: 15000,
   onlinePcClients: 0,
@@ -505,6 +535,57 @@ export const useKeyboardStore = create<KeyboardState>((set, get) => ({
     set({
       activeModifiers: modifierMode === "combo" ? [] : get().activeModifiers,
       lastResult: "发送成功",
+    });
+  },
+  sendKeyDown: (keyCode) => {
+    const payload: KeyEventPayload = {
+      event_type: "key_down",
+      key_code: keyCode,
+      modifiers: [],
+      repeat: false,
+    };
+    const success = sendKeyEvent(get, set, payload, `按下 ${keyCode}`);
+    if (!success) {
+      return;
+    }
+    set({
+      activeModifiers: modifierKeyCodes.has(keyCode)
+        ? Array.from(new Set([...get().activeModifiers, keyCode]))
+        : get().activeModifiers,
+      lastResult: "按键已按下",
+    });
+  },
+  sendKeyUp: (keyCode) => {
+    const payload: KeyEventPayload = {
+      event_type: "key_up",
+      key_code: keyCode,
+      modifiers: [],
+      repeat: false,
+    };
+    const success = sendKeyEvent(get, set, payload, `释放 ${keyCode}`);
+    if (!success) {
+      return;
+    }
+    set({
+      activeModifiers: modifierKeyCodes.has(keyCode)
+        ? get().activeModifiers.filter((modifier) => modifier !== keyCode)
+        : get().activeModifiers,
+      lastResult: "按键已释放",
+    });
+  },
+  sendMouseEvent: (payload, description) => {
+    const label = description
+      ?? (payload.event_type === "move"
+        ? `鼠标移动 ${payload.dx ?? 0}, ${payload.dy ?? 0}`
+        : payload.event_type === "wheel"
+          ? `鼠标滚轮 ${payload.wheel_y ?? 0}`
+          : `鼠标${payload.button || ""}${payload.event_type}`);
+    const success = sendMouseEventInternal(get, set, payload, label);
+    if (!success) {
+      return;
+    }
+    set({
+      lastResult: "鼠标事件已发送",
     });
   },
 }));

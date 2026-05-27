@@ -39,6 +39,9 @@ func connectOnce(config ClientConfig) error {
 		if releaseErr := releaseHeldKeys(); releaseErr != nil {
 			log.Printf("release held keys failed: %v", releaseErr)
 		}
+		if releaseErr := releaseHeldMouseButtons(); releaseErr != nil {
+			log.Printf("release held mouse buttons failed: %v", releaseErr)
+		}
 	}()
 
 	client := &socketClient{conn: conn}
@@ -130,6 +133,9 @@ func (c *socketClient) readLoop(config ClientConfig, heartbeatUpdates chan<- tim
 				if err := releaseHeldKeys(); err != nil {
 					log.Printf("release held keys failed: %v", err)
 				}
+				if err := releaseHeldMouseButtons(); err != nil {
+					log.Printf("release held mouse buttons failed: %v", err)
+				}
 				log.Printf("controller disconnected, waiting for next pair")
 			}
 		case "session_closed":
@@ -140,9 +146,17 @@ func (c *socketClient) readLoop(config ClientConfig, heartbeatUpdates chan<- tim
 			if err := releaseHeldKeys(); err != nil {
 				log.Printf("release held keys failed: %v", err)
 			}
+			if err := releaseHeldMouseButtons(); err != nil {
+				log.Printf("release held mouse buttons failed: %v", err)
+			}
 			log.Printf("session closed: %s %s", payload.Reason, firstNonEmpty(payload.PeerName, payload.PeerID))
 		case "key_event":
 			ack := handleKeyEvent(config, envelope)
+			if err := c.sendEnvelope(ack); err != nil {
+				return fmt.Errorf("send ack failed: %w", err)
+			}
+		case "mouse_event":
+			ack := handleMouseEvent(config, envelope)
 			if err := c.sendEnvelope(ack); err != nil {
 				return fmt.Errorf("send ack failed: %w", err)
 			}
@@ -174,6 +188,36 @@ func handleKeyEvent(config ClientConfig, envelope Envelope) Envelope {
 	}
 
 	err := applyKeyEvent(payload)
+	success := err == nil
+	message := "ok"
+	if err != nil {
+		message = err.Error()
+	}
+
+	return envelopeWithPayload(
+		"ack",
+		envelope.RequestID,
+		envelope.SessionID,
+		config.DeviceID,
+		envelope.SourceID,
+		AckPayload{Success: success, Message: message},
+	)
+}
+
+func handleMouseEvent(config ClientConfig, envelope Envelope) Envelope {
+	var payload MouseEventPayload
+	if err := json.Unmarshal(envelope.Payload, &payload); err != nil {
+		return envelopeWithPayload(
+			"ack",
+			envelope.RequestID,
+			envelope.SessionID,
+			config.DeviceID,
+			envelope.SourceID,
+			AckPayload{Success: false, Message: fmt.Sprintf("invalid mouse_event payload: %v", err)},
+		)
+	}
+
+	err := applyMouseEvent(payload)
 	success := err == nil
 	message := "ok"
 	if err != nil {

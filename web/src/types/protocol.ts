@@ -43,6 +43,15 @@ export interface KeyEventPayload {
   repeat: boolean;
 }
 
+export interface MouseEventPayload {
+  event_type: "move" | "click" | "button_down" | "button_up" | "wheel";
+  button?: "left" | "right" | "middle";
+  dx?: number;
+  dy?: number;
+  wheel_x?: number;
+  wheel_y?: number;
+}
+
 export interface AckPayload {
   success: boolean;
   message: string;

@@ -51,6 +51,15 @@ type KeyEventPayload struct {
 	Repeat    bool     `json:"repeat"`
 }
 
+type MouseEventPayload struct {
+	EventType string  `json:"event_type"`
+	Button    string  `json:"button,omitempty"`
+	DX        float64 `json:"dx,omitempty"`
+	DY        float64 `json:"dy,omitempty"`
+	WheelX    float64 `json:"wheel_x,omitempty"`
+	WheelY    float64 `json:"wheel_y,omitempty"`
+}
+
 type AckPayload struct {
 	Success bool   `json:"success"`
 	Message string `json:"message"`
