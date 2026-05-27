@@ -17,6 +17,7 @@ import type { FeedItem } from "@/types/keyboard";
 import { getWebDeviceId } from "@/utils/deviceId";
 
 type ConnectionStatus = "未连接" | "连接中" | "已连接" | "已断开" | "错误";
+export type ModifierMode = "combo" | "hold";
 let heartbeatTimer: number | null = null;
 let statusPollTimer: number | null = null;
 
@@ -30,6 +31,7 @@ interface KeyboardState {
   targetName: string;
   lastResult: string;
   activeModifiers: string[];
+  modifierMode: ModifierMode;
   feed: FeedItem[];
   heartbeatIntervalMs: number;
   onlinePcClients: number;
@@ -40,6 +42,7 @@ interface KeyboardState {
   connect: () => void;
   pair: (pairCode: string) => void;
   pairByCode: (pairCode: string) => void;
+  setModifierMode: (mode: ModifierMode) => void;
   toggleModifier: (keyCode: string) => void;
   clearModifiers: () => void;
   sendKeyTap: (keyCode: string) => void;
@@ -138,6 +141,80 @@ function startStatusPolling(set: (partial: Partial<KeyboardState>) => void) {
   }, 5000);
 }
 
+function createKeyEventMessage(state: KeyboardState, payload: KeyEventPayload) {
+  return {
+    type: "key_event",
+    request_id: `key-${Date.now()}-${payload.event_type}-${payload.key_code}`,
+    session_id: state.sessionId,
+    source_id: state.deviceId,
+    target_id: state.targetId,
+    timestamp: Date.now(),
+    payload,
+  } satisfies Envelope<KeyEventPayload>;
+}
+
+function sendKeyEvent(
+  get: () => KeyboardState,
+  set: (partial: Partial<KeyboardState>) => void,
+  payload: KeyEventPayload,
+  description: string,
+  level: FeedItem["level"] = "info",
+) {
+  const state = get();
+  const socket = state.socket;
+  if (!socket || socket.readyState !== WebSocket.OPEN) {
+    set({
+      feed: pushFeed(get, "错误", "当前连接不可用。", "error"),
+    });
+    return false;
+  }
+  if (!state.sessionId || !state.targetId) {
+    set({
+      feed: pushFeed(get, "错误", "请先完成配对。", "error"),
+    });
+    return false;
+  }
+
+  socket.send(JSON.stringify(createKeyEventMessage(state, payload)));
+  set({
+    feed: pushFeed(get, "发送", description, level),
+  });
+  return true;
+}
+
+function releaseActiveModifiers(get: () => KeyboardState, set: (partial: Partial<KeyboardState>) => void) {
+  const { activeModifiers } = get();
+  if (activeModifiers.length === 0) {
+    return true;
+  }
+
+  let released = 0;
+  for (let index = activeModifiers.length - 1; index >= 0; index -= 1) {
+    const keyCode = activeModifiers[index];
+    const success = sendKeyEvent(
+      get,
+      set,
+      {
+        event_type: "key_up",
+        key_code: keyCode,
+        modifiers: [],
+        repeat: false,
+      },
+      `已释放 ${keyCode}`,
+    );
+    if (!success) {
+      return false;
+    }
+    released += 1;
+  }
+
+  set({
+    activeModifiers: [],
+    lastResult: released > 0 ? "修饰键已释放" : get().lastResult,
+  });
+  return true;
+}
+
 function handleMessage(message: Envelope, set: (partial: Partial<KeyboardState>) => void, get: () => KeyboardState) {
   if (message.type === "register_ok") {
     const payload = message.payload as unknown as RegisterOkPayload;
@@ -187,6 +264,7 @@ function handleMessage(message: Envelope, set: (partial: Partial<KeyboardState>)
       sessionId: "",
       targetId: "",
       targetName: "未配对",
+      activeModifiers: [],
       lastResult: "会话已关闭",
       feed: pushFeed(
         get,
@@ -219,6 +297,7 @@ export const useKeyboardStore = create<KeyboardState>((set, get) => ({
   targetName: "未配对",
   lastResult: "等待操作",
   activeModifiers: [],
+  modifierMode: "combo",
   feed: [createFeedItem("系统", "React 控制台已加载，等待连接服务端。")],
   heartbeatIntervalMs: 15000,
   onlinePcClients: 0,
@@ -261,6 +340,7 @@ export const useKeyboardStore = create<KeyboardState>((set, get) => ({
       set({
         socket,
         connectionStatus: "已连接",
+        activeModifiers: [],
         feed: pushFeed(get, "连接", `已连接到 ${serverUrl}`, "success"),
       });
       socket.send(JSON.stringify(registerMessage));
@@ -277,6 +357,7 @@ export const useKeyboardStore = create<KeyboardState>((set, get) => ({
         sessionId: "",
         targetId: "",
         targetName: "未配对",
+        activeModifiers: [],
         feed: pushFeed(get, "连接", "服务端连接已关闭。"),
       });
       clearTimers();
@@ -291,6 +372,30 @@ export const useKeyboardStore = create<KeyboardState>((set, get) => ({
   },
   pairByCode: (pairCode) => {
     get().pair(pairCode);
+  },
+  setModifierMode: (mode) => {
+    const currentMode = get().modifierMode;
+    if (currentMode === mode) {
+      return;
+    }
+
+    if (currentMode === "hold" && get().activeModifiers.length > 0) {
+      const released = releaseActiveModifiers(get, set);
+      if (!released) {
+        return;
+      }
+    }
+
+    set({
+      modifierMode: mode,
+      activeModifiers: [],
+      feed: pushFeed(
+        get,
+        "修饰键",
+        mode === "hold" ? "已切换为按住模式，可单独按下和释放 Ctrl/Shift/Alt/Win。" : "已切换为组合键模式。",
+        "success",
+      ),
+    });
   },
   pair: (pairCode) => {
     if (!get().socket || get().socket?.readyState !== WebSocket.OPEN) {
@@ -315,59 +420,91 @@ export const useKeyboardStore = create<KeyboardState>((set, get) => ({
     });
   },
   toggleModifier: (keyCode) => {
-    const current = new Set(get().activeModifiers);
     if (!modifierKeyCodes.has(keyCode)) {
       return;
     }
+
+    if (get().modifierMode === "hold") {
+      const isActive = get().activeModifiers.includes(keyCode);
+      const success = sendKeyEvent(
+        get,
+        set,
+        {
+          event_type: isActive ? "key_up" : "key_down",
+          key_code: keyCode,
+          modifiers: [],
+          repeat: false,
+        },
+        isActive ? `已释放 ${keyCode}` : `已按住 ${keyCode}`,
+      );
+      if (!success) {
+        return;
+      }
+
+      const next = isActive
+        ? get().activeModifiers.filter((modifier) => modifier !== keyCode)
+        : [...get().activeModifiers, keyCode];
+      set({
+        activeModifiers: next,
+        lastResult: isActive ? "修饰键已释放" : "修饰键已按住",
+      });
+      return;
+    }
+
+    const current = new Set(get().activeModifiers);
     if (current.has(keyCode)) {
       current.delete(keyCode);
     } else {
       current.add(keyCode);
     }
-    set({ activeModifiers: Array.from(current) });
+    set({
+      activeModifiers: Array.from(current),
+      lastResult: current.size > 0 ? "等待组合键" : "等待操作",
+    });
   },
-  clearModifiers: () => set({ activeModifiers: [] }),
-  sendKeyTap: (keyCode) => {
-    const socket = get().socket;
-    if (!socket || socket.readyState !== WebSocket.OPEN) {
-      set({
-        feed: pushFeed(get, "错误", "当前连接不可用。", "error"),
-      });
-      return;
-    }
-    if (!get().sessionId || !get().targetId) {
-      set({
-        feed: pushFeed(get, "错误", "请先完成配对。", "error"),
-      });
+  clearModifiers: () => {
+    if (get().modifierMode === "hold") {
+      const released = releaseActiveModifiers(get, set);
+      if (released && get().activeModifiers.length === 0) {
+        set({
+          feed: pushFeed(get, "修饰键", "已清空所有按住的修饰键。", "success"),
+        });
+      }
       return;
     }
 
+    set({
+      activeModifiers: [],
+      lastResult: "等待操作",
+    });
+  },
+  sendKeyTap: (keyCode) => {
     if (modifierKeyCodes.has(keyCode)) {
       get().toggleModifier(keyCode);
       return;
     }
 
+    const modifierMode = get().modifierMode;
+    const selectedModifiers = modifierMode === "combo" ? get().activeModifiers : [];
     const payload: KeyEventPayload = {
       event_type: "key_tap",
       key_code: keyCode,
-      modifiers: get().activeModifiers,
+      modifiers: selectedModifiers,
       repeat: false,
     };
-
-    const message: Envelope<KeyEventPayload> = {
-      type: "key_event",
-      request_id: `key-${Date.now()}-${keyCode}`,
-      session_id: get().sessionId,
-      source_id: get().deviceId,
-      target_id: get().targetId,
-      timestamp: Date.now(),
-      payload,
-    };
-
-    socket.send(JSON.stringify(message));
+    const description =
+      modifierMode === "combo" && selectedModifiers.length > 0
+        ? `已发送 ${[...selectedModifiers, keyCode].join(" + ")}`
+        : modifierMode === "hold" && get().activeModifiers.length > 0
+          ? `已发送 ${[...get().activeModifiers, keyCode].join(" + ")}`
+          : `已发送 ${keyCode}`;
+    const success = sendKeyEvent(get, set, payload, description);
+    if (!success) {
+      return;
+    }
     set({
-      feed: pushFeed(get, "发送", `已发送 ${[...payload.modifiers, keyCode].join(" + ")}`),
-      activeModifiers: [],
+      activeModifiers: modifierMode === "combo" ? [] : get().activeModifiers,
+      lastResult: "发送成功",
     });
   },
 }));

@@ -19,6 +19,7 @@ export default function Home() {
     targetName,
     lastResult,
     activeModifiers,
+    modifierMode,
     feed,
     sessionId,
     onlinePcClients,
@@ -29,6 +30,7 @@ export default function Home() {
     pair,
     pairByCode,
     sendKeyTap,
+    setModifierMode,
     setServerUrl,
     clearModifiers,
     refreshStatus,
@@ -82,6 +84,7 @@ export default function Home() {
             immersive
             chromeHidden
             layoutMode={layoutMode}
+            modifierMode={modifierMode}
             activeModifiers={activeModifiers}
             onKeyPress={sendKeyTap}
             onToggleFullscreen={toggleFullscreen}
@@ -118,6 +121,7 @@ export default function Home() {
           targetName={targetName}
           lastResult={lastResult}
           keyCount={supportedKeyCount}
+          modifierMode={modifierMode}
         />
       </section>
 
@@ -146,6 +150,8 @@ export default function Home() {
       <KeyboardGrid
         layoutMode={layoutMode}
         onLayoutModeChange={setLayoutMode}
+        modifierMode={modifierMode}
+        onModifierModeChange={setModifierMode}
         activeModifiers={activeModifiers}
         onKeyPress={sendKeyTap}
         onToggleFullscreen={toggleFullscreen}

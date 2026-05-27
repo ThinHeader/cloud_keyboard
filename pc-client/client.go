@@ -35,6 +35,11 @@ func connectOnce(config ClientConfig) error {
 		return fmt.Errorf("dial server failed: %w", err)
 	}
 	defer conn.Close()
+	defer func() {
+		if releaseErr := releaseHeldKeys(); releaseErr != nil {
+			log.Printf("release held keys failed: %v", releaseErr)
+		}
+	}()
 
 	client := &socketClient{conn: conn}
 	heartbeatUpdates := make(chan time.Duration, 1)
@@ -122,12 +127,18 @@ func (c *socketClient) readLoop(config ClientConfig, heartbeatUpdates chan<- tim
 			if payload.State == "paired" {
 				log.Printf("paired with web controller: %s", firstNonEmpty(payload.WebName, payload.WebID))
 			} else {
+				if err := releaseHeldKeys(); err != nil {
+					log.Printf("release held keys failed: %v", err)
+				}
 				log.Printf("controller disconnected, waiting for next pair")
 			}
 		case "session_closed":
 			var payload SessionClosedPayload
 			if err := json.Unmarshal(envelope.Payload, &payload); err != nil {
 				return fmt.Errorf("decode session_closed failed: %w", err)
+			}
+			if err := releaseHeldKeys(); err != nil {
+				log.Printf("release held keys failed: %v", err)
 			}
 			log.Printf("session closed: %s %s", payload.Reason, firstNonEmpty(payload.PeerName, payload.PeerID))
 		case "key_event":

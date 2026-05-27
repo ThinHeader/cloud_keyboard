@@ -2,6 +2,8 @@ package main
 
 import (
 	"fmt"
+	"slices"
+	"sync"
 	"syscall"
 	"unsafe"
 )
@@ -18,6 +20,8 @@ var (
 	user32            = syscall.NewLazyDLL("user32.dll")
 	procSendInput     = user32.NewProc("SendInput")
 	procMapVirtualKey = user32.NewProc("MapVirtualKeyW")
+	heldKeysMu        sync.Mutex
+	heldKeys          = map[string]struct{}{}
 )
 
 type keyboardInput struct {
@@ -40,9 +44,17 @@ func applyKeyEvent(event KeyEventPayload) error {
 	case "key_tap":
 		return tapKeyWithModifiers(event.KeyCode, event.Modifiers)
 	case "key_down":
-		return keyDown(event.KeyCode)
+		if err := keyDown(event.KeyCode); err != nil {
+			return err
+		}
+		rememberHeldKey(event.KeyCode)
+		return nil
 	case "key_up":
-		return keyUp(event.KeyCode)
+		if err := keyUp(event.KeyCode); err != nil {
+			return err
+		}
+		forgetHeldKey(event.KeyCode)
+		return nil
 	default:
 		return fmt.Errorf("unsupported event_type: %s", event.EventType)
 	}
@@ -88,6 +100,36 @@ func keyDown(keyCode string) error {
 
 func keyUp(keyCode string) error {
 	return sendKey(keyCode, true)
+}
+
+func rememberHeldKey(keyCode string) {
+	heldKeysMu.Lock()
+	defer heldKeysMu.Unlock()
+	heldKeys[keyCode] = struct{}{}
+}
+
+func forgetHeldKey(keyCode string) {
+	heldKeysMu.Lock()
+	defer heldKeysMu.Unlock()
+	delete(heldKeys, keyCode)
+}
+
+func releaseHeldKeys() error {
+	heldKeysMu.Lock()
+	keys := make([]string, 0, len(heldKeys))
+	for keyCode := range heldKeys {
+		keys = append(keys, keyCode)
+	}
+	heldKeys = map[string]struct{}{}
+	heldKeysMu.Unlock()
+
+	slices.Reverse(keys)
+	for _, keyCode := range keys {
+		if err := keyUp(keyCode); err != nil {
+			return fmt.Errorf("release held key %s failed: %w", keyCode, err)
+		}
+	}
+	return nil
 }
 
 func sendKey(keyCode string, keyUp bool) error {

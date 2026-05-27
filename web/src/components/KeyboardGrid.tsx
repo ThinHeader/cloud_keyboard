@@ -16,6 +16,7 @@ import {
 } from "@/data/keyboardLayout";
 import { cn } from "@/lib/utils";
 import type { KeyboardKey } from "@/types/keyboard";
+import type { ModifierMode } from "@/store/useKeyboardStore";
 
 interface KeyboardGridProps {
   activeModifiers: string[];
@@ -25,6 +26,8 @@ interface KeyboardGridProps {
   chromeHidden?: boolean;
   layoutMode?: KeyboardLayoutMode;
   onLayoutModeChange?: (layoutMode: KeyboardLayoutMode) => void;
+  modifierMode?: ModifierMode;
+  onModifierModeChange?: (mode: ModifierMode) => void;
 }
 
 const TKL_KEYBOARD_WIDTH = 1180;
@@ -107,6 +110,8 @@ export function KeyboardGrid({
   chromeHidden = false,
   layoutMode = "compact75",
   onLayoutModeChange,
+  modifierMode = "combo",
+  onModifierModeChange,
 }: KeyboardGridProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [scale, setScale] = useState(1);
@@ -117,6 +122,10 @@ export function KeyboardGrid({
   const layoutHint = isCompact75
     ? "更紧凑地保留功能键和方向键，适合手机横屏与小屏设备。"
     : "右侧为独立导航区与方向键区，手机全屏时会自动缩放到可操作大小。";
+  const modifierHint =
+    modifierMode === "hold"
+      ? "按住模式：点一次 Ctrl/Shift/Alt/Win 会真实按下，再点一次释放。"
+      : "组合键模式：先选中 Ctrl/Shift/Alt/Win，再点目标键会自动组合发送。";
 
   useEffect(() => {
     const node = containerRef.current;
@@ -183,6 +192,27 @@ export function KeyboardGrid({
                     {option.label}
                   </Button>
                 ))}
+              </div>
+            ) : null}
+            {onModifierModeChange ? (
+              <div className="mt-3">
+                <p className="mb-2 text-xs text-slate-400">{modifierHint}</p>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    variant={modifierMode === "combo" ? "primary" : "secondary"}
+                    className="h-10 rounded-xl px-3 text-xs"
+                    onClick={() => onModifierModeChange("combo")}
+                  >
+                    组合键模式
+                  </Button>
+                  <Button
+                    variant={modifierMode === "hold" ? "primary" : "secondary"}
+                    className="h-10 rounded-xl px-3 text-xs"
+                    onClick={() => onModifierModeChange("hold")}
+                  >
+                    按住模式
+                  </Button>
+                </div>
               </div>
             ) : null}
           </div>

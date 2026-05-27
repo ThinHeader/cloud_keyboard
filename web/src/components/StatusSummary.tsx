@@ -1,11 +1,13 @@
 import { Activity, Link2, MonitorSmartphone, Radio } from "lucide-react";
 import { Card } from "@/components/ui/Card";
+import type { ModifierMode } from "@/store/useKeyboardStore";
 
 interface StatusSummaryProps {
   connectionStatus: string;
   targetName: string;
   lastResult: string;
   keyCount: number;
+  modifierMode: ModifierMode;
 }
 
 export function StatusSummary({
@@ -13,16 +15,18 @@ export function StatusSummary({
   targetName,
   lastResult,
   keyCount,
+  modifierMode,
 }: StatusSummaryProps) {
   const items = [
     { label: "连接状态", value: connectionStatus, icon: Link2 },
     { label: "目标设备", value: targetName, icon: MonitorSmartphone },
     { label: "最近结果", value: lastResult, icon: Activity },
+    { label: "修饰模式", value: modifierMode === "hold" ? "按住模式" : "组合键模式", icon: Radio },
     { label: "可用键位", value: `${keyCount} 键`, icon: Radio },
   ];
 
   return (
-    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
       {items.map((item) => {
         const Icon = item.icon;
         return (
