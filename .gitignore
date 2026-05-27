@@ -1,0 +1,10 @@
+/node_modules
+/.idea
+/.vscode
+/web/node_modules
+/web/dist
+/.runtime
+/server/*.exe
+/pc-client/*.exe
+/pc-client/pc-client.local.json
+*.log

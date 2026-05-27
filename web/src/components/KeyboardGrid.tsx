@@ -1,0 +1,318 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Expand, Keyboard, Minimize } from "lucide-react";
+import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
+import {
+  arrowCluster,
+  compact75FunctionKeyGroups,
+  compact75KeyboardRows,
+  functionKeyGroups,
+  keyboardLayoutOptions,
+  type KeyboardLayoutMode,
+  mainKeyboardRows,
+  modifierKeyCodes,
+  navigationRows,
+  systemKeyGroup,
+} from "@/data/keyboardLayout";
+import { cn } from "@/lib/utils";
+import type { KeyboardKey } from "@/types/keyboard";
+
+interface KeyboardGridProps {
+  activeModifiers: string[];
+  onKeyPress: (keyCode: string) => void;
+  immersive?: boolean;
+  onToggleFullscreen?: () => void;
+  chromeHidden?: boolean;
+  layoutMode?: KeyboardLayoutMode;
+  onLayoutModeChange?: (layoutMode: KeyboardLayoutMode) => void;
+}
+
+const TKL_KEYBOARD_WIDTH = 1180;
+const TKL_KEYBOARD_HEIGHT = 430;
+const COMPACT_75_WIDTH = 1020;
+const COMPACT_75_HEIGHT = 356;
+
+function KeyButton({
+  keyItem,
+  activeModifiers,
+  onKeyPress,
+  compact,
+}: {
+  keyItem: KeyboardKey;
+  activeModifiers: string[];
+  onKeyPress: (keyCode: string) => void;
+  compact?: boolean;
+}) {
+  return (
+    <Button
+      key={keyItem.keyCode}
+      variant="key"
+      widthUnits={keyItem.width}
+      className={cn("px-2", compact ? "h-12 rounded-xl" : "h-14 rounded-2xl")}
+      active={modifierKeyCodes.has(keyItem.keyCode) && activeModifiers.includes(keyItem.keyCode)}
+      onClick={() => onKeyPress(keyItem.keyCode)}
+    >
+      <span className="flex h-full w-full flex-col items-start justify-between py-1">
+        {keyItem.secondaryLabel ? (
+          <span className={cn("font-medium leading-none text-slate-400", compact ? "text-[10px]" : "text-[11px]")}>
+            {keyItem.secondaryLabel}
+          </span>
+        ) : (
+          <span />
+        )}
+        <span
+          className={cn(
+            "w-full text-center font-semibold leading-none text-slate-100",
+            compact ? "text-[12px]" : "text-[13px]",
+          )}
+        >
+          {keyItem.label}
+        </span>
+      </span>
+    </Button>
+  );
+}
+
+function KeyRow({
+  keys,
+  activeModifiers,
+  onKeyPress,
+  compact,
+}: {
+  keys: KeyboardKey[];
+  activeModifiers: string[];
+  onKeyPress: (keyCode: string) => void;
+  compact?: boolean;
+}) {
+  return (
+    <div className={cn("flex", compact ? "gap-1.5" : "gap-2")}>
+      {keys.map((keyItem) => (
+        <KeyButton
+          key={keyItem.keyCode}
+          keyItem={keyItem}
+          activeModifiers={activeModifiers}
+          onKeyPress={onKeyPress}
+          compact={compact}
+        />
+      ))}
+    </div>
+  );
+}
+
+export function KeyboardGrid({
+  activeModifiers,
+  onKeyPress,
+  immersive = false,
+  onToggleFullscreen,
+  chromeHidden = false,
+  layoutMode = "compact75",
+  onLayoutModeChange,
+}: KeyboardGridProps) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const [scale, setScale] = useState(1);
+  const isCompact75 = layoutMode === "compact75";
+  const keyboardWidth = isCompact75 ? COMPACT_75_WIDTH : TKL_KEYBOARD_WIDTH;
+  const keyboardHeight = isCompact75 ? COMPACT_75_HEIGHT : TKL_KEYBOARD_HEIGHT;
+  const layoutLabel = isCompact75 ? "75% 紧凑布局" : "标准 87 键布局";
+  const layoutHint = isCompact75
+    ? "更紧凑地保留功能键和方向键，适合手机横屏与小屏设备。"
+    : "右侧为独立导航区与方向键区，手机全屏时会自动缩放到可操作大小。";
+
+  useEffect(() => {
+    const node = containerRef.current;
+    if (!node) {
+      return;
+    }
+
+    const updateScale = () => {
+      const availableWidth = Math.max(node.clientWidth - (immersive ? 8 : 24), 0);
+      const availableHeight = Math.max(node.clientHeight - (chromeHidden ? 0 : 24), 0);
+      const widthRatio = availableWidth > 0 ? availableWidth / keyboardWidth : 1;
+      const heightRatio = immersive && availableHeight > 0 ? availableHeight / keyboardHeight : 1;
+      setScale(Math.max(0.35, Math.min(1, widthRatio, heightRatio)));
+    };
+
+    updateScale();
+    const observer = new ResizeObserver(updateScale);
+    observer.observe(node);
+    window.addEventListener("orientationchange", updateScale);
+
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("orientationchange", updateScale);
+    };
+  }, [chromeHidden, immersive, keyboardHeight, keyboardWidth]);
+
+  const stageStyle = useMemo(
+    () => ({
+      width: `${keyboardWidth}px`,
+      transform: `scale(${scale})`,
+      transformOrigin: "top left",
+    }),
+    [keyboardWidth, scale],
+  );
+
+  return (
+    <Card
+      className={cn(
+        "overflow-hidden",
+        immersive &&
+          "flex h-full flex-col rounded-none border-none bg-slate-950/95 p-3 shadow-none backdrop-blur-none",
+        immersive && chromeHidden && "bg-slate-950 p-0",
+      )}
+    >
+      {!chromeHidden ? (
+        <div className={cn("flex items-start justify-between gap-4", immersive ? "mb-3" : "mb-6")}>
+          <div>
+            <div className="mb-3 inline-flex rounded-2xl bg-cyan-300/10 p-2 text-cyan-200">
+              <Keyboard className="h-5 w-5" />
+            </div>
+            <h2 className={cn("font-semibold text-white", immersive ? "text-base" : "text-lg")}>{layoutLabel}</h2>
+            <p className={cn("mt-1 text-slate-400", immersive ? "text-xs" : "text-sm")}>
+              {layoutHint}
+            </p>
+            {onLayoutModeChange ? (
+              <div className="mt-3 flex flex-wrap gap-2">
+                {keyboardLayoutOptions.map((option) => (
+                  <Button
+                    key={option.id}
+                    variant={layoutMode === option.id ? "primary" : "secondary"}
+                    className="h-10 rounded-xl px-3 text-xs"
+                    onClick={() => onLayoutModeChange(option.id)}
+                  >
+                    {option.label}
+                  </Button>
+                ))}
+              </div>
+            ) : null}
+          </div>
+          {onToggleFullscreen ? (
+            <Button variant="secondary" className="shrink-0" onClick={onToggleFullscreen}>
+              {immersive ? <Minimize className="mr-2 h-4 w-4" /> : <Expand className="mr-2 h-4 w-4" />}
+              {immersive ? "退出全屏" : "键盘全屏"}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+
+      <div
+        ref={containerRef}
+        className={cn(
+          "rounded-[28px] border border-white/8 bg-[#06101f]/90",
+          immersive ? "h-full flex-1 overflow-hidden p-2" : "overflow-x-auto p-4",
+          immersive &&
+            chromeHidden &&
+            "flex h-full items-center justify-center rounded-none border-none bg-slate-950 p-0",
+        )}
+      >
+        <div
+          className={cn("relative", immersive && !chromeHidden && "mx-auto")}
+          style={{
+            height: `${keyboardHeight * scale}px`,
+            width: `${keyboardWidth * scale}px`,
+            minWidth: immersive && !chromeHidden ? "100%" : undefined,
+          }}
+        >
+          <div style={stageStyle}>
+            {isCompact75 ? (
+              <div className="space-y-3.5">
+                <div className="flex items-center gap-3">
+                  {compact75FunctionKeyGroups.map((group, index) => (
+                    <KeyRow
+                      key={`compact-function-group-${index}`}
+                      keys={group}
+                      activeModifiers={activeModifiers}
+                      onKeyPress={onKeyPress}
+                      compact={immersive}
+                    />
+                  ))}
+                </div>
+                <div className="space-y-2.5">
+                  {compact75KeyboardRows.map((row, index) => (
+                    <KeyRow
+                      key={`compact-main-row-${index}`}
+                      keys={row}
+                      activeModifiers={activeModifiers}
+                      onKeyPress={onKeyPress}
+                      compact={immersive}
+                    />
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                <div className="flex items-center justify-between gap-6">
+                  <div className="flex items-center gap-4">
+                    {functionKeyGroups.map((group, index) => (
+                      <KeyRow
+                        key={`function-group-${index}`}
+                        keys={group}
+                        activeModifiers={activeModifiers}
+                        onKeyPress={onKeyPress}
+                        compact={immersive}
+                      />
+                    ))}
+                  </div>
+                  <KeyRow
+                    keys={systemKeyGroup}
+                    activeModifiers={activeModifiers}
+                    onKeyPress={onKeyPress}
+                    compact={immersive}
+                  />
+                </div>
+
+                <div className="flex items-start gap-6">
+                  <div className="space-y-2.5">
+                    {mainKeyboardRows.map((row, index) => (
+                      <KeyRow
+                        key={`main-row-${index}`}
+                        keys={row}
+                        activeModifiers={activeModifiers}
+                        onKeyPress={onKeyPress}
+                        compact={immersive}
+                      />
+                    ))}
+                  </div>
+
+                  <div className="flex flex-col pt-0.5">
+                    <div className="space-y-2.5">
+                      {navigationRows.map((row, index) => (
+                        <KeyRow
+                          key={`navigation-row-${index}`}
+                          keys={row}
+                          activeModifiers={activeModifiers}
+                          onKeyPress={onKeyPress}
+                          compact={immersive}
+                        />
+                      ))}
+                    </div>
+
+                    <div
+                      className={cn(
+                        "flex flex-col items-center",
+                        immersive ? "mt-[4.35rem] gap-1.5" : "mt-[4.95rem] gap-2",
+                      )}
+                    >
+                      <KeyRow
+                        keys={arrowCluster.up}
+                        activeModifiers={activeModifiers}
+                        onKeyPress={onKeyPress}
+                        compact={immersive}
+                      />
+                      <KeyRow
+                        keys={arrowCluster.down}
+                        activeModifiers={activeModifiers}
+                        onKeyPress={onKeyPress}
+                        compact={immersive}
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </Card>
+  );
+}
