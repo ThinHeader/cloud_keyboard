@@ -138,7 +138,9 @@ export function KeyboardGrid({
       const availableHeight = Math.max(node.clientHeight - (chromeHidden ? 0 : 24), 0);
       const widthRatio = availableWidth > 0 ? availableWidth / keyboardWidth : 1;
       const heightRatio = immersive && availableHeight > 0 ? availableHeight / keyboardHeight : 1;
-      setScale(Math.max(0.35, Math.min(1, widthRatio, heightRatio)));
+      const fitScale = Math.min(widthRatio, heightRatio);
+      const maxScale = immersive ? 2.4 : 1;
+      setScale(Math.max(0.35, Math.min(maxScale, fitScale)));
     };
 
     updateScale();
